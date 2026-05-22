@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Simulador de Carretel de Cabo</title>
+    <title>Simulador de Carretel de Cabo - V2</title>
     <style>
         * {
             box-sizing: border-box;
@@ -24,13 +24,13 @@
             padding: 30px;
             border-radius: 12px;
             box-shadow: 0 4px 15px rgba(0,0,0,0.1);
-            max-width: 900px;
+            max-width: 1100px;
             width: 100%;
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: 1fr 1.2fr;
             gap: 30px;
         }
-        @media (max-width: 768px) {
+        @media (max-width: 900px) {
             .container {
                 grid-template-columns: 1fr;
             }
@@ -102,29 +102,54 @@
             color: #e74c3c;
             font-size: 18px;
         }
-        .visualizer {
+        .visualizer-container {
             display: flex;
             flex-direction: column;
+            gap: 15px;
             align-items: center;
             justify-content: center;
             background: #fafafa;
             border: 1px dashed #bdc3c7;
             border-radius: 8px;
-            padding: 10px;
+            padding: 15px;
+        }
+        .canvas-wrapper {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+        }
+        @media (max-width: 600px) {
+            .canvas-wrapper {
+                flex-direction: column;
+            }
         }
         canvas {
-            max-width: 100%;
-            height: auto;
             background: white;
             border-radius: 4px;
             box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            max-width: 100%;
+            height: auto;
+        }
+        .view-label {
+            text-align: center;
+            font-size: 12px;
+            font-weight: bold;
+            color: #7f8c8d;
+            margin-top: 5px;
+        }
+        .canvas-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
         }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <h1>Simulador Interativo de Carretel (V1)</h1>
+    <h1>Simulador Interativo de Carretel (V2 - Dupla Vista)</h1>
     
     <div class="controls">
         <div class="input-group">
@@ -179,8 +204,17 @@
         </div>
     </div>
 
-    <div class="visualizer">
-        <canvas id="reelCanvas" width="350" height="350"></canvas>
+    <div class="visualizer-container">
+        <div class="canvas-wrapper">
+            <div class="canvas-box">
+                <canvas id="sideCanvas" width="280" height="280"></canvas>
+                <div class="view-label">VISTA LATERAL</div>
+            </div>
+            <div class="canvas-box">
+                <canvas id="frontCanvas" width="280" height="280"></canvas>
+                <div class="view-label">VISTA FRONTAL (CORTE)</div>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -193,93 +227,123 @@
         elements[id + 'Val'] = document.getElementById(id + 'Val');
     });
 
-    const canvas = document.getElementById('reelCanvas');
-    const ctx = canvas.getContext('2d');
+    const sideCanvas = document.getElementById('sideCanvas');
+    const frontCanvas = document.getElementById('frontCanvas');
+    const ctxSide = sideCanvas.getContext('2d');
+    const ctxFront = frontCanvas.getContext('2d');
 
     function calculateAndDraw() {
-        // Obter valores
         const d = parseFloat(elements.cableDiameter.value);
-        const L = parseFloat(elements.cableLength.value) * 1000; // m para mm
+        const L = parseFloat(elements.cableLength.value) * 1000;
         const Dint = parseFloat(elements.innerDiameter.value);
         const W = parseFloat(elements.reelWidth.value);
 
-        // Atualizar textos dos sliders
         elements.cableDiameterVal.innerText = d + ' mm';
         elements.cableLengthVal.innerText = (L/1000) + ' m';
         elements.innerDiameterVal.innerText = Dint + ' mm';
         elements.reelWidthVal.innerText = W + ' mm';
 
-        // Cálculos volumétricos
-        // L = (pi * W * (Dext^2 - Dint^2)) / (4 * d^2)
-        // Dext = sqrt((4 * L * d^2)/(pi * W) + Dint^2)
         const DextCable = Math.sqrt((4 * L * Math.pow(d, 2)) / (Math.PI * W) + Math.pow(Dint, 2));
-        const DextFlange = DextCable + 30; // Margem de segurança de 30mm
+        const DextFlange = DextCable + 30;
 
         const espirasPorCamada = Math.floor(W / d);
-        const alturaCamada = d * Math.sin(Math.PI / 3); // empacotamento compacto hexagonal aproximado
         const espessuraCabo = (DextCable - Dint) / 2;
         const numCamadas = espessuraCabo / d;
 
-        // Atualizar painel de resultados
         document.getElementById('resTurnsPerLayer').innerText = espirasPorCamada;
         document.getElementById('resLayers').innerText = numCamadas.toFixed(1);
         document.getElementById('resOuterCable').innerText = Math.round(DextCable) + ' mm';
         document.getElementById('resRecomendFlange').innerText = Math.round(DextFlange) + ' mm';
 
-        // Desenhar no Canvas
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        
-        const cx = canvas.width / 2;
-        const cy = canvas.height / 2;
-        
-        // Fator de escala baseado no diâmetro máximo da flange para caber no canvas (com margem de 20px)
+        // --- DESENHO VISTA LATERAL ---
+        ctxSide.clearRect(0, 0, sideCanvas.width, sideCanvas.height);
+        const cx = sideCanvas.width / 2;
+        const cy = sideCanvas.height / 2;
         const maxD = Math.max(DextFlange, 250);
-        const scale = (canvas.width - 40) / maxD;
+        const scale = (sideCanvas.width - 40) / maxD;
 
-        // 1. Desenhar a Flange Externa (Aba do carretel)
-        ctx.beginPath();
-        ctx.arc(cx, cy, (DextFlange * scale) / 2, 0, 2 * Math.PI);
-        ctx.fillStyle = '#e0e0e0';
-        ctx.fill();
-        ctx.strokeStyle = '#95a5a6';
-        ctx.lineWidth = 2;
-        ctx.stroke();
+        ctxSide.beginPath();
+        ctxSide.arc(cx, cy, (DextFlange * scale) / 2, 0, 2 * Math.PI);
+        ctxSide.fillStyle = '#e0e0e0';
+        ctxSide.fill();
+        ctxSide.strokeStyle = '#95a5a6';
+        ctxSide.lineWidth = 2;
+        ctxSide.stroke();
 
-        // 2. Desenhar a região preenchida pelo cabo
-        ctx.beginPath();
-        ctx.arc(cx, cy, (DextCable * scale) / 2, 0, 2 * Math.PI);
-        ctx.fillStyle = '#34495e';
-        ctx.fill();
+        ctxSide.beginPath();
+        ctxSide.arc(cx, cy, (DextCable * scale) / 2, 0, 2 * Math.PI);
+        ctxSide.fillStyle = '#34495e';
+        ctxSide.fill();
 
-        // 3. Desenhar o Núcleo Interno (furo central/tambor)
-        ctx.beginPath();
-        ctx.arc(cx, cy, (Dint * scale) / 2, 0, 2 * Math.PI);
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
-        ctx.strokeStyle = '#7f8c8d';
-        ctx.lineWidth = 3;
-        ctx.stroke();
+        ctxSide.beginPath();
+        ctxSide.arc(cx, cy, (Dint * scale) / 2, 0, 2 * Math.PI);
+        ctxSide.fillStyle = '#ffffff';
+        ctxSide.fill();
+        ctxSide.strokeStyle = '#7f8c8d';
+        ctxSide.lineWidth = 3;
+        ctxSide.stroke();
 
-        // Furo do eixo central (genérico de 25mm)
-        ctx.beginPath();
-        ctx.arc(cx, cy, (25 * scale) / 2, 0, 2 * Math.PI);
-        ctx.fillStyle = '#f4f7f6';
-        ctx.fill();
-        ctx.stroke();
+        ctxSide.beginPath();
+        ctxSide.arc(cx, cy, (25 * scale) / 2, 0, 2 * Math.PI);
+        ctxSide.fillStyle = '#f4f7f6';
+        ctxSide.fill();
+        ctxSide.stroke();
 
-        // Linhas indicativas de cotas textuais simples
-        ctx.fillStyle = '#2c3e50';
-        ctx.font = '11px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('Núcleo: ' + Dint + 'mm', cx, cy - (Dint*scale)/2 - 5);
-        ctx.fillText('Abas: ' + Math.round(DextFlange) + 'mm', cx, cy - (DextFlange*scale)/2 + 15);
+        ctxSide.fillStyle = '#2c3e50';
+        ctxSide.font = '10px sans-serif';
+        ctxSide.textAlign = 'center';
+        ctxSide.fillText('Núcleo: ' + Dint + 'mm', cx, cy - (Dint*scale)/2 - 5);
+        ctxSide.fillText('Abas: ' + Math.round(DextFlange) + 'mm', cx, cy - (DextFlange*scale)/2 + 13);
+
+
+        // --- DESENHO VISTA FRONTAL (CORTE) ---
+        ctxFront.clearRect(0, 0, frontCanvas.width, frontCanvas.height);
+        const fx = frontCanvas.width / 2;
+        const fy = frontCanvas.height / 2;
+        
+        const flangeThick = 12 * scale; 
+        const wScale = W * scale;
+        const hFlangeScale = DextFlange * scale;
+        const hCoreScale = Dint * scale;
+        const hCableScale = DextCable * scale;
+
+        // Desenhar Abas Laterais
+        ctxFront.fillStyle = '#d0d0d0';
+        ctxFront.strokeStyle = '#95a5a6';
+        ctxFront.lineWidth = 1.5;
+        
+        ctxFront.fillRect(fx - wScale/2 - flangeThick, fy - hFlangeScale/2, flangeThick, hFlangeScale);
+        ctxFront.strokeRect(fx - wScale/2 - flangeThick, fy - hFlangeScale/2, flangeThick, hFlangeScale);
+        ctxFront.fillRect(fx + wScale/2, fy - hFlangeScale/2, flangeThick, hFlangeScale);
+        ctxFront.strokeRect(fx + wScale/2, fy - hFlangeScale/2, flangeThick, hFlangeScale);
+
+        // Desenhar Cilindro do Núcleo Central
+        ctxFront.fillStyle = '#ffffff';
+        ctxFront.fillRect(fx - wScale/2, fy - hCoreScale/2, wScale, hCoreScale);
+        ctxFront.strokeRect(fx - wScale/2, fy - hCoreScale/2, wScale, hCoreScale);
+
+        // Desenhar Bloco de Cabos
+        ctxFront.fillStyle = '#34495e';
+        ctxFront.fillRect(fx - wScale/2, fy - hCableScale/2, wScale, (hCableScale - hCoreScale)/2);
+        ctxFront.fillRect(fx - wScale/2, fy + hCoreScale/2, wScale, (hCableScale - hCoreScale)/2);
+
+        // Cota de Largura W
+        ctxFront.beginPath();
+        ctxFront.moveTo(fx - wScale/2, fy + hFlangeScale/2 + 15);
+        ctxFront.lineTo(fx + wScale/2, fy + hFlangeScale/2 + 15);
+        ctxFront.strokeStyle = '#2c3e50';
+        ctxFront.lineWidth = 1;
+        ctxFront.stroke();
+        
+        ctxFront.fillStyle = '#2c3e50';
+        ctxFront.font = '10px sans-serif';
+        ctxFront.fillText('Largura: ' + W + 'mm', fx, fy + hFlangeScale/2 + 28);
     }
 
     inputs.forEach(id => {
         elements[id].addEventListener('input', calculateAndDraw);
     });
 
-    // Inicializar
     calculateAndDraw();
 </script>
 
