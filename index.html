@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Carretel de Cabo</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background-color: #f4f7f6;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            max-width: 900px;
+            width: 100%;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+        }
+        @media (max-width: 768px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+        }
+        h1 {
+            grid-column: 1 / -1;
+            margin-top: 0;
+            font-size: 24px;
+            color: #2c3e50;
+            border-bottom: 2px solid #ecf0f1;
+            padding-bottom: 10px;
+            text-align: center;
+        }
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        label {
+            font-weight: 600;
+            font-size: 14px;
+            color: #34495e;
+        }
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        input[type="range"] {
+            flex: 1;
+            accent-color: #2980b9;
+        }
+        .value-display {
+            min-width: 60px;
+            padding: 4px 8px;
+            background: #eef2f3;
+            border-radius: 4px;
+            text-align: center;
+            font-weight: bold;
+            font-size: 14px;
+        }
+        .results {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            border-left: 4px solid #2980b9;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .result-item {
+            display: flex;
+            justify-content: space-between;
+            font-size: 15px;
+        }
+        .result-item .label {
+            color: #7f8c8d;
+        }
+        .result-item .value {
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        .result-item.highlight .value {
+            color: #e74c3c;
+            font-size: 18px;
+        }
+        .visualizer {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: #fafafa;
+            border: 1px dashed #bdc3c7;
+            border-radius: 8px;
+            padding: 10px;
+        }
+        canvas {
+            max-width: 100%;
+            height: auto;
+            background: white;
+            border-radius: 4px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Simulador Interativo de Carretel (V1)</h1>
+    
+    <div class="controls">
+        <div class="input-group">
+            <label for="cableDiameter">Diâmetro do Cabo (d):</label>
+            <div class="slider-container">
+                <input type="range" id="cableDiameter" min="4" max="25" value="10">
+                <span class="value-display" id="cableDiameterVal">10 mm</span>
+            </div>
+        </div>
+
+        <div class="input-group">
+            <label for="cableLength">Comprimento do Cabo (L):</label>
+            <div class="slider-container">
+                <input type="range" id="cableLength" min="10" max="100" step="5" value="40">
+                <span class="value-display" id="cableLengthVal">40 m</span>
+            </div>
+        </div>
+
+        <div class="input-group">
+            <label for="innerDiameter">Diâmetro Interno / Núcleo (Dint):</label>
+            <div class="slider-container">
+                <input type="range" id="innerDiameter" min="40" max="200" step="10" value="100">
+                <span class="value-display" id="innerDiameterVal">100 mm</span>
+            </div>
+        </div>
+
+        <div class="input-group">
+            <label for="reelWidth">Largura Útil do Carretel (W):</label>
+            <div class="slider-container">
+                <input type="range" id="reelWidth" min="50" max="300" step="10" value="150">
+                <span class="value-display" id="reelWidthVal">150 mm</span>
+            </div>
+        </div>
+
+        <div class="results">
+            <div class="result-item">
+                <span class="label">Espiras por camada:</span>
+                <span class="value" id="resTurnsPerLayer">15</span>
+            </div>
+            <div class="result-item">
+                <span class="label">Número de camadas aprox.:</span>
+                <span class="value" id="resLayers">5.8</span>
+            </div>
+            <div class="result-item">
+                <span class="label">Diâmetro do bloco de cabos:</span>
+                <span class="value" id="resOuterCable">210 mm</span>
+            </div>
+            <div class="result-item highlight">
+                <span class="label">Diâmetro de Aba Recomendado (Dext):</span>
+                <span class="value" id="resRecomendFlange">240 mm</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="visualizer">
+        <canvas id="reelCanvas" width="350" height="350"></canvas>
+    </div>
+</div>
+
+<script>
+    const inputs = ['cableDiameter', 'cableLength', 'innerDiameter', 'reelWidth'];
+    const elements = {};
+    
+    inputs.forEach(id => {
+        elements[id] = document.getElementById(id);
+        elements[id + 'Val'] = document.getElementById(id + 'Val');
+    });
+
+    const canvas = document.getElementById('reelCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function calculateAndDraw() {
+        // Obter valores
+        const d = parseFloat(elements.cableDiameter.value);
+        const L = parseFloat(elements.cableLength.value) * 1000; // m para mm
+        const Dint = parseFloat(elements.innerDiameter.value);
+        const W = parseFloat(elements.reelWidth.value);
+
+        // Atualizar textos dos sliders
+        elements.cableDiameterVal.innerText = d + ' mm';
+        elements.cableLengthVal.innerText = (L/1000) + ' m';
+        elements.innerDiameterVal.innerText = Dint + ' mm';
+        elements.reelWidthVal.innerText = W + ' mm';
+
+        // Cálculos volumétricos
+        // L = (pi * W * (Dext^2 - Dint^2)) / (4 * d^2)
+        // Dext = sqrt((4 * L * d^2)/(pi * W) + Dint^2)
+        const DextCable = Math.sqrt((4 * L * Math.pow(d, 2)) / (Math.PI * W) + Math.pow(Dint, 2));
+        const DextFlange = DextCable + 30; // Margem de segurança de 30mm
+
+        const espirasPorCamada = Math.floor(W / d);
+        const alturaCamada = d * Math.sin(Math.PI / 3); // empacotamento compacto hexagonal aproximado
+        const espessuraCabo = (DextCable - Dint) / 2;
+        const numCamadas = espessuraCabo / d;
+
+        // Atualizar painel de resultados
+        document.getElementById('resTurnsPerLayer').innerText = espirasPorCamada;
+        document.getElementById('resLayers').innerText = numCamadas.toFixed(1);
+        document.getElementById('resOuterCable').innerText = Math.round(DextCable) + ' mm';
+        document.getElementById('resRecomendFlange').innerText = Math.round(DextFlange) + ' mm';
+
+        // Desenhar no Canvas
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+        
+        // Fator de escala baseado no diâmetro máximo da flange para caber no canvas (com margem de 20px)
+        const maxD = Math.max(DextFlange, 250);
+        const scale = (canvas.width - 40) / maxD;
+
+        // 1. Desenhar a Flange Externa (Aba do carretel)
+        ctx.beginPath();
+        ctx.arc(cx, cy, (DextFlange * scale) / 2, 0, 2 * Math.PI);
+        ctx.fillStyle = '#e0e0e0';
+        ctx.fill();
+        ctx.strokeStyle = '#95a5a6';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 2. Desenhar a região preenchida pelo cabo
+        ctx.beginPath();
+        ctx.arc(cx, cy, (DextCable * scale) / 2, 0, 2 * Math.PI);
+        ctx.fillStyle = '#34495e';
+        ctx.fill();
+
+        // 3. Desenhar o Núcleo Interno (furo central/tambor)
+        ctx.beginPath();
+        ctx.arc(cx, cy, (Dint * scale) / 2, 0, 2 * Math.PI);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = '#7f8c8d';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Furo do eixo central (genérico de 25mm)
+        ctx.beginPath();
+        ctx.arc(cx, cy, (25 * scale) / 2, 0, 2 * Math.PI);
+        ctx.fillStyle = '#f4f7f6';
+        ctx.fill();
+        ctx.stroke();
+
+        // Linhas indicativas de cotas textuais simples
+        ctx.fillStyle = '#2c3e50';
+        ctx.font = '11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Núcleo: ' + Dint + 'mm', cx, cy - (Dint*scale)/2 - 5);
+        ctx.fillText('Abas: ' + Math.round(DextFlange) + 'mm', cx, cy - (DextFlange*scale)/2 + 15);
+    }
+
+    inputs.forEach(id => {
+        elements[id].addEventListener('input', calculateAndDraw);
+    });
+
+    // Inicializar
+    calculateAndDraw();
+</script>
+
+</body>
+</html>
